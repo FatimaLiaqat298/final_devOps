@@ -1,0 +1,2 @@
+key_name = "your-key-pair-name"
+# allowed_cidr = "1.2.3.4/32"

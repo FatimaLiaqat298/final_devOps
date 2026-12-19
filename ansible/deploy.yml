@@ -1,0 +1,50 @@
+---
+# Deploys the app to Kubernetes. Called by the Jenkins "Deploy" stage.
+# Usage: -e dockerhub_user=<user> -e image_tag=<build number>
+
+- name: Deploy todo app to Kubernetes
+  hosts: all
+  become: false
+  tasks:
+    - name: Check required variables
+      ansible.builtin.assert:
+        that:
+          - dockerhub_user is defined
+          - image_tag is defined
+
+    - name: Create manifest folder
+      ansible.builtin.file:
+        path: /home/ubuntu/k8s
+        state: directory
+        mode: "0755"
+
+    - name: Render manifests (puts the image name and tag in)
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../k8s/{{ item }}"
+        dest: "/home/ubuntu/k8s/{{ item }}"
+        mode: "0644"
+      loop:
+        - 00-namespace.yaml
+        - 01-config.yaml
+        - 02-postgres.yaml
+        - 03-backend.yaml
+        - 04-frontend.yaml
+        - 05-hpa.yaml
+
+    - name: Apply manifests
+      ansible.builtin.command: kubectl apply -f /home/ubuntu/k8s/
+      changed_when: false
+
+    - name: Wait for rollouts
+      ansible.builtin.command: "kubectl -n todo rollout status deployment/{{ item }} --timeout=300s"
+      loop: [postgres, backend, frontend]
+      changed_when: false
+
+    - name: Show pods
+      ansible.builtin.command: kubectl -n todo get pods -o wide
+      register: pods
+      changed_when: false
+
+    - name: Print pods
+      ansible.builtin.debug:
+        var: pods.stdout_lines
