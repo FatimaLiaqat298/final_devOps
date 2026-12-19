@@ -89,3 +89,4 @@ See [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 Passwords in `k8s/01-config.yaml` and `docker-compose.yml` are lab values.
 A production setup would keep them in a secret manager.
+
