@@ -19,15 +19,18 @@ pipeline {
         stage('SonarQube Scan') {
             steps {
                 withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
-                    sh '''
-                        docker run --rm --network host \
-                          -u "$(id -u):$(id -g)" \
-                          -e SONAR_HOST_URL=http://localhost:9000 \
-                          -e SONAR_TOKEN=$SONAR_TOKEN \
-                          -v "$WORKSPACE:/usr/src" \
-                          sonarsource/sonar-scanner-cli \
-                          -Dsonar.qualitygate.wait=true
-                    '''
+                 sh '''
+  mkdir -p "${WORKSPACE}/.sonar-cache"
+  docker run --rm --network host \
+    -u $(id -u):$(id -g) \
+    -e SONAR_HOST_URL=http://localhost:9000 \
+    -e SONAR_TOKEN="${SONAR_TOKEN}" \
+    -e SONAR_USER_HOME=/tmp/sonar-cache \
+    -v "${WORKSPACE}:/usr/src" \
+    -v "${WORKSPACE}/.sonar-cache:/tmp/sonar-cache" \
+    sonarsource/sonar-scanner-cli \
+    -Dsonar.qualitygate.wait=true
+'''
                 }
             }
         }
