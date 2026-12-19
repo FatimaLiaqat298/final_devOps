@@ -2,8 +2,8 @@ pipeline {
     agent any
 
     environment {
-        DOCKERHUB_USER       = 'fatimaliaqat298'   // <-- change
-        APP_SERVER_IP        = 'YOUR_APP_SERVER_IP'    // <-- from "terraform output"
+        DOCKERHUB_USER       = 'fatimaliaqat298'
+        APP_SERVER_IP        = '54.204.242.82'
         TAG                  = "${env.BUILD_NUMBER}"
         COMPOSE_PROJECT_NAME = 'ci'
     }
@@ -19,18 +19,20 @@ pipeline {
         stage('SonarQube Scan') {
             steps {
                 withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
-                 sh '''
-  mkdir -p "${WORKSPACE}/.sonar-cache"
-  docker run --rm --network host \
-    -u $(id -u):$(id -g) \
-    -e SONAR_HOST_URL=http://localhost:9000 \
-    -e SONAR_TOKEN="${SONAR_TOKEN}" \
-    -e SONAR_USER_HOME=/tmp/sonar-cache \
-    -v "${WORKSPACE}:/usr/src" \
-    -v "${WORKSPACE}/.sonar-cache:/tmp/sonar-cache" \
-    sonarsource/sonar-scanner-cli \
-    -Dsonar.qualitygate.wait=true
-'''
+                    sh '''
+                        mkdir -p "${WORKSPACE}/.sonar-cache" "${WORKSPACE}/.scannerwork"
+                        docker run --rm --network host \
+                          -u $(id -u):$(id -g) \
+                          -e SONAR_HOST_URL=http://localhost:9000 \
+                          -e SONAR_TOKEN="${SONAR_TOKEN}" \
+                          -e SONAR_USER_HOME=/tmp/sonar-cache \
+                          -v "${WORKSPACE}:/usr/src" \
+                          -v "${WORKSPACE}/.sonar-cache:/tmp/sonar-cache" \
+                          -v "${WORKSPACE}/.scannerwork:/tmp/.scannerwork" \
+                          sonarsource/sonar-scanner-cli \
+                          -Dsonar.qualitygate.wait=true \
+                          -Dsonar.working.directory=/tmp/.scannerwork
+                    '''
                 }
             }
         }
@@ -97,13 +99,17 @@ pipeline {
 
         stage('Deploy to Kubernetes') {
             steps {
-                sh '''
-                    export ANSIBLE_HOST_KEY_CHECKING=False
-                    ansible-playbook -i "$APP_SERVER_IP," -u ubuntu \
-                      --private-key /var/lib/jenkins/.ssh/devops-key.pem \
-                      ansible/deploy.yml \
-                      -e dockerhub_user=$DOCKERHUB_USER -e image_tag=$TAG
-                '''
+                withCredentials([sshUserPrivateKey(credentialsId: 'ssh-key',
+                                                   keyFileVariable: 'SSH_KEY_PATH',
+                                                   usernameVariable: 'SSH_USER')]) {
+                    sh '''
+                        export ANSIBLE_HOST_KEY_CHECKING=False
+                        ansible-playbook -i "$APP_SERVER_IP," -u "$SSH_USER" \
+                          --private-key "$SSH_KEY_PATH" \
+                          ansible/deploy.yml \
+                          -e dockerhub_user=$DOCKERHUB_USER -e image_tag=$TAG
+                    '''
+                }
             }
         }
     }
